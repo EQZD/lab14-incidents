@@ -1,0 +1,77 @@
+groups:
+  - name: starter
+    rules:
+      - alert: TargetDown
+        expr: up == 0
+        for: 30s
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.job }} is down"
+
+  - name: checkout-slo
+    interval: 15s
+    rules:
+      # Checkout error ratio over 5 minutes
+      - record: checkout:error_ratio:rate5m
+        expr: |
+          (
+            sum(rate(http_requests_total{job="shop",route="/api/checkout",status=~"5.."}[5m]))
+            or vector(0)
+          )
+          /
+          sum(rate(http_requests_total{job="shop",route="/api/checkout"}[5m]))
+
+      # Checkout error ratio over 30 minutes
+      - record: checkout:error_ratio:rate30m
+        expr: |
+          (
+            sum(rate(http_requests_total{job="shop",route="/api/checkout",status=~"5.."}[30m]))
+            or vector(0)
+          )
+          /
+          sum(rate(http_requests_total{job="shop",route="/api/checkout"}[30m]))
+
+      # Checkout error ratio over 1 hour
+      - record: checkout:error_ratio:rate1h
+        expr: |
+          (
+            sum(rate(http_requests_total{job="shop",route="/api/checkout",status=~"5.."}[1h]))
+            or vector(0)
+          )
+          /
+          sum(rate(http_requests_total{job="shop",route="/api/checkout"}[1h]))
+
+      # Checkout error ratio over 6 hours
+      - record: checkout:error_ratio:rate6h
+        expr: |
+          (
+            sum(rate(http_requests_total{job="shop",route="/api/checkout",status=~"5.."}[6h]))
+            or vector(0)
+          )
+          /
+          sum(rate(http_requests_total{job="shop",route="/api/checkout"}[6h]))
+
+      # Fast burn: 14.4x over both 1h and 5m windows
+      - alert: CheckoutFastBurn
+        expr: |
+          (checkout:error_ratio:rate1h / 0.005 > 14.4)
+          and
+          (checkout:error_ratio:rate5m / 0.005 > 14.4)
+        labels:
+          severity: page
+        annotations:
+          summary: "Checkout SLO fast burn: {{ $value | humanize }}x"
+          runbook_url: "file:///runbooks/checkout-slo.md"
+
+      # Slow burn: 6x over both 6h and 30m windows
+      - alert: CheckoutSlowBurn
+        expr: |
+          (checkout:error_ratio:rate6h / 0.005 > 6)
+          and
+          (checkout:error_ratio:rate30m / 0.005 > 6)
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Checkout SLO slow burn: {{ $value | humanize }}x"
+          runbook_url: "file:///runbooks/checkout-slo.md"
